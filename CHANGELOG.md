@@ -7,6 +7,10 @@ All notable changes are documented here. Format based on
 ## [Unreleased]
 
 ### Added
+- Redaction v2: free-text PII/secret detectors (email, phone, Luhn-checked card numbers,
+  API-key shapes, JWTs, mod-97 IBANs), named profiles (`off`, `standard`, `strict`) with
+  custom regex/callable rules, deterministic reversible-within-run tokenization, and
+  `agentreplay redact-check <run>` CLI verification (#112).
 - Open-source readiness: contributing guide, code of conduct, issue/PR templates,
   security policy, secret scanning, CodeQL, DCO check, and complete `.env.example`
   files for the SDK, ingest API and web viewer.
