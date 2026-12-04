@@ -10,7 +10,12 @@ from .checkpoint import checkpoint
 from .collector import get_collector
 from .config import DEFAULT_ENDPOINT, Config, RedactFn
 from .exceptions import AgentReplayError, ConfigurationError, ScopeViolation
-from .exporter import DEFAULT_FLUSH_INTERVAL, DEFAULT_MAX_BATCH_SIZE, BackgroundExporter
+from .exporter import (
+    DEFAULT_FLUSH_INTERVAL,
+    DEFAULT_MAX_BATCH_SIZE,
+    BackgroundExporter,
+    validate_exporter_config,
+)
 from .fail import fail, track
 from .guard import GuardDecision, get_tool_guard, set_tool_guard
 from .redaction import DEFAULT_PII_FIELD_NAMES, redact_fields, redact_pii
@@ -110,6 +115,8 @@ def init(
     immediate export, or agentreplay.shutdown() to stop the background
     thread and flush what remains (also run automatically at interpreter exit).
     """
+    validate_exporter_config(flush_interval=flush_interval, max_batch_size=max_batch_size)
+
     if _state.init_suppressed():
         enabled = False  # replay / regression-test run: never record, never need credentials
     resolved_api_key = api_key or os.environ.get("AGENTREPLAY_API_KEY")
