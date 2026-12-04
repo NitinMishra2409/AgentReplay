@@ -321,22 +321,26 @@ def test_exporter_omits_project_id_when_unset():
     assert "project_id" not in captured["body"]
 
 
-@pytest.mark.parametrize("bad_batch_size", [0, -1, False, True, 1.5])
-def test_exporter_rejects_invalid_max_batch_size_before_building_client(monkeypatch, bad_batch_size):
-    client_built = False
+def _track_client_builds(monkeypatch):
+    calls = []
 
     def _forbid_build_client(config):
-        nonlocal client_built
-        client_built = True
+        calls.append(config)
         raise AssertionError("_build_client should not be called")
 
     monkeypatch.setattr(exporter_module, "_build_client", _forbid_build_client)
+    return calls
+
+
+@pytest.mark.parametrize("bad_batch_size", [0, -1, False, True, 1.5])
+def test_exporter_rejects_invalid_max_batch_size_before_building_client(monkeypatch, bad_batch_size):
+    client_calls = _track_client_builds(monkeypatch)
 
     config = Config(api_key="key", enabled=True)
     with pytest.raises(ConfigurationError, match="max_batch_size"):
         BackgroundExporter(config, max_batch_size=bad_batch_size)
 
-    assert client_built is False
+    assert client_calls == []
 
 
 @pytest.mark.parametrize(
@@ -344,17 +348,10 @@ def test_exporter_rejects_invalid_max_batch_size_before_building_client(monkeypa
     [0, 0.0, -0.0, -1, float("nan"), float("inf"), float("-inf"), False, True],
 )
 def test_exporter_rejects_invalid_flush_interval_before_building_client(monkeypatch, bad_interval):
-    client_built = False
-
-    def _forbid_build_client(config):
-        nonlocal client_built
-        client_built = True
-        raise AssertionError("_build_client should not be called")
-
-    monkeypatch.setattr(exporter_module, "_build_client", _forbid_build_client)
+    client_calls = _track_client_builds(monkeypatch)
 
     config = Config(api_key="key", enabled=True)
     with pytest.raises(ConfigurationError, match="flush_interval"):
         BackgroundExporter(config, flush_interval=bad_interval)
 
-    assert client_built is False
+    assert client_calls == []

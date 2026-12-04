@@ -1,5 +1,3 @@
-import threading
-
 import pytest
 
 import agentreplay
@@ -184,21 +182,25 @@ def test_init_does_not_require_project_id(monkeypatch):
     assert config.project_id is None
 
 
-@pytest.mark.parametrize("bad_batch_size", [0, -1, -100, False, True, 1.5, "10", None])
-def test_init_rejects_invalid_max_batch_size(monkeypatch, bad_batch_size):
-    thread_created = False
+def _track_thread_creation(monkeypatch):
+    calls = []
 
     def _forbid_thread(*args, **kwargs):
-        nonlocal thread_created
-        thread_created = True
-        raise AssertionError("Thread should not be created for invalid max_batch_size")
+        calls.append((args, kwargs))
+        raise AssertionError("Thread should not be created for invalid exporter config")
 
     monkeypatch.setattr(exporter_module.threading, "Thread", _forbid_thread)
+    return calls
+
+
+@pytest.mark.parametrize("bad_batch_size", [0, -1, -100, False, True, 1.5, "10", None])
+def test_init_rejects_invalid_max_batch_size(monkeypatch, bad_batch_size):
+    thread_calls = _track_thread_creation(monkeypatch)
 
     with pytest.raises(ConfigurationError, match="max_batch_size"):
         agentreplay.init(api_key="key123", max_batch_size=bad_batch_size)
 
-    assert thread_created is False
+    assert thread_calls == []
     assert agentreplay.is_initialized() is False
     assert _state.get_exporter() is None
 
@@ -208,24 +210,17 @@ def test_init_rejects_invalid_max_batch_size(monkeypatch, bad_batch_size):
     [0, 0.0, -0.0, -1, -0.5, float("nan"), float("inf"), float("-inf"), False, True, "5.0", None],
 )
 def test_init_rejects_invalid_flush_interval(monkeypatch, bad_interval):
-    thread_created = False
-
-    def _forbid_thread(*args, **kwargs):
-        nonlocal thread_created
-        thread_created = True
-        raise AssertionError("Thread should not be created for invalid flush_interval")
-
-    monkeypatch.setattr(exporter_module.threading, "Thread", _forbid_thread)
+    thread_calls = _track_thread_creation(monkeypatch)
 
     with pytest.raises(ConfigurationError, match="flush_interval"):
         agentreplay.init(api_key="key123", flush_interval=bad_interval)
 
-    assert thread_created is False
+    assert thread_calls == []
     assert agentreplay.is_initialized() is False
     assert _state.get_exporter() is None
 
 
-def test_init_rejects_invalid_exporter_config_even_when_disabled(monkeypatch):
+def test_init_rejects_invalid_exporter_config_even_when_disabled():
     with pytest.raises(ConfigurationError, match="max_batch_size"):
         agentreplay.init(enabled=False, max_batch_size=0)
     assert agentreplay.is_initialized() is False
@@ -270,21 +265,13 @@ def test_invalid_reinit_preserves_sdk_state_and_running_exporter(monkeypatch, kw
 
     monkeypatch.setattr(initial_exporter, "shutdown", _spy_shutdown)
 
-    thread_calls = 0
-    real_thread = threading.Thread
-
-    def _spy_thread(*args, **kw):
-        nonlocal thread_calls
-        thread_calls += 1
-        return real_thread(*args, **kw)
-
-    monkeypatch.setattr(exporter_module.threading, "Thread", _spy_thread)
+    thread_calls = _track_thread_creation(monkeypatch)
 
     with pytest.raises(ConfigurationError):
         agentreplay.init(api_key="new-key", project_id="new-proj", **kwargs)
 
     assert shutdown_called is False
-    assert thread_calls == 0
+    assert thread_calls == []
     assert agentreplay.is_initialized() is True
     assert agentreplay.get_config() is initial_config
     assert agentreplay.get_run_id() == initial_run_id
