@@ -194,6 +194,7 @@ async def register_result(
         passes=body.passes,
         verdict=body.verdict,
         details=[t.model_dump() for t in body.details],
+        execution_id=body.execution_id,
     )
     if case.status == "active":
         await recompute_project_trust(db, project_id=project.id, trigger_run_id=f"regression:{case.id}")
